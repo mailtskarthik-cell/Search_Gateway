@@ -22,7 +22,7 @@ Resources:
           Properties:
             ApiId: !Ref SearchApi
             Path: /
-            Method: GET
+            Method: ANY
 
   SearchIntegration:
     Type: 'AWS::ApiGatewayV2::Integration'
@@ -36,7 +36,7 @@ Resources:
     Type: 'AWS::ApiGatewayV2::Route'
     Properties:
       ApiId: !Ref SearchApi
-      RouteKey: 'POST /search'
+      RouteKey: 'ANY /search'
       Target: !Sub 'integrations/${SearchIntegration}'
 
   SearchInvokePermission:
