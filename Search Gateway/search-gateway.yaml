@@ -2,9 +2,6 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: 'AWS::Serverless-2016-10-31'
 Description: Search gateway - serves the search page and routes /search to the search function.
 Resources:
-  SearchApi:
-    Type: 'AWS::Serverless::HttpApi'
-
   searchgateway:
     Type: 'AWS::Serverless::Function'
     Properties:
@@ -16,38 +13,68 @@ Resources:
       MemorySize: 128
       Timeout: 10
       Role: 'arn:aws:iam::038884639929:role/TskSearchEngineLambdaRole'
-      Events:
-        Home:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref SearchApi
-            Path: /
-            Method: ANY
 
-  SearchIntegration:
+  # HTTP API (API Gateway v2) with two routes: ANY / and ANY /search
+  SearchEngineApi:
+    Type: 'AWS::ApiGatewayV2::Api'
+    Properties:
+      Name: search-engine-api
+      ProtocolType: HTTP
+
+  DefaultStage:
+    Type: 'AWS::ApiGatewayV2::Stage'
+    Properties:
+      ApiId: !Ref SearchEngineApi
+      StageName: '$default'
+      AutoDeploy: true
+
+  GatewayIntegration:
     Type: 'AWS::ApiGatewayV2::Integration'
     Properties:
-      ApiId: !Ref SearchApi
+      ApiId: !Ref SearchEngineApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt searchgateway.Arn
+      PayloadFormatVersion: '2.0'
+
+  RootRoute:
+    Type: 'AWS::ApiGatewayV2::Route'
+    Properties:
+      ApiId: !Ref SearchEngineApi
+      RouteKey: 'ANY /'
+      Target: !Sub 'integrations/${GatewayIntegration}'
+
+  SearchFunctionIntegration:
+    Type: 'AWS::ApiGatewayV2::Integration'
+    Properties:
+      ApiId: !Ref SearchEngineApi
       IntegrationType: AWS_PROXY
       IntegrationUri: !ImportValue search-function-arn
       PayloadFormatVersion: '2.0'
 
-  SearchAnyRoute:
+  SearchRouteAny:
     Type: 'AWS::ApiGatewayV2::Route'
     Properties:
-      ApiId: !Ref SearchApi
+      ApiId: !Ref SearchEngineApi
       RouteKey: 'ANY /search'
-      Target: !Sub 'integrations/${SearchIntegration}'
+      Target: !Sub 'integrations/${SearchFunctionIntegration}'
 
-  SearchInvokePermission:
+  GatewayInvokePermission:
+    Type: 'AWS::Lambda::Permission'
+    Properties:
+      Action: 'lambda:InvokeFunction'
+      FunctionName: !Ref searchgateway
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${SearchEngineApi}/*/*/'
+
+  SearchFunctionInvokePermission:
     Type: 'AWS::Lambda::Permission'
     Properties:
       Action: 'lambda:InvokeFunction'
       FunctionName: !ImportValue search-function-arn
       Principal: apigateway.amazonaws.com
-      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${SearchApi}/*/*/search'
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${SearchEngineApi}/*/*/search'
 
 Outputs:
   SearchPageUrl:
     Description: Open this address to use the search page
-    Value: !Sub 'https://${SearchApi}.execute-api.${AWS::Region}.amazonaws.com/'
+    Value: !Sub 'https://${SearchEngineApi}.execute-api.${AWS::Region}.amazonaws.com/'
