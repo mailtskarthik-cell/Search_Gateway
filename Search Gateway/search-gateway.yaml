@@ -1,14 +1,53 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: 'AWS::Serverless-2016-10-31'
-Description: An AWS Serverless Specification template describing your function.
+Description: Search gateway - serves the search page and routes /search to the search function.
 Resources:
+  SearchApi:
+    Type: 'AWS::Serverless::HttpApi'
+
   searchgateway:
     Type: 'AWS::Serverless::Function'
     Properties:
-      Handler: search_page.lambda_handler
-      Runtime: python3.9
+      FunctionName: search-gateway
+      Handler: lambda_function.lambda_handler
+      Runtime: python3.12
       CodeUri: .
-      Description: ''
+      Description: 'Serves the search page'
       MemorySize: 128
-      Timeout: 300
-      Role: 'arn:aws:iam::844028273225:role/lambda_s3'
+      Timeout: 10
+      Role: 'arn:aws:iam::038884639929:role/TskSearchEngineLambdaRole'
+      Events:
+        Home:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SearchApi
+            Path: /
+            Method: GET
+
+  SearchIntegration:
+    Type: 'AWS::ApiGatewayV2::Integration'
+    Properties:
+      ApiId: !Ref SearchApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !ImportValue search-function-arn
+      PayloadFormatVersion: '2.0'
+
+  SearchRoute:
+    Type: 'AWS::ApiGatewayV2::Route'
+    Properties:
+      ApiId: !Ref SearchApi
+      RouteKey: 'POST /search'
+      Target: !Sub 'integrations/${SearchIntegration}'
+
+  SearchInvokePermission:
+    Type: 'AWS::Lambda::Permission'
+    Properties:
+      Action: 'lambda:InvokeFunction'
+      FunctionName: !ImportValue search-function-arn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${SearchApi}/*/*/search'
+
+Outputs:
+  SearchPageUrl:
+    Description: Open this address to use the search page
+    Value: !Sub 'https://${SearchApi}.execute-api.${AWS::Region}.amazonaws.com/'

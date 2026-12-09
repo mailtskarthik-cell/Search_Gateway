@@ -1,0 +1,13 @@
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      python: 3.12
+  build:
+    commands:
+      - aws cloudformation package --template-file "Search Gateway/search-gateway.yaml" --s3-bucket artifacts-bucket-gl-tsk --s3-prefix search-gateway --output-template-file search-gateway-packaged.yaml --region us-east-2
+      - aws s3 cp search-gateway-packaged.yaml s3://artifacts-bucket-gl-tsk/search-gateway-packaged.yaml --region us-east-2
+
+artifacts:
+  files:
+    - search-gateway-packaged.yaml
