@@ -32,7 +32,7 @@ Resources:
       IntegrationUri: !ImportValue search-function-arn
       PayloadFormatVersion: '2.0'
 
-  SearchRoute:
+  SearchAnyRoute:
     Type: 'AWS::ApiGatewayV2::Route'
     Properties:
       ApiId: !Ref SearchApi
